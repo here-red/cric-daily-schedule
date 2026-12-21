@@ -2,7 +2,7 @@ name: Daily Cricket Schedule
 
 on:
   schedule:
-    - cron: "30 19 * * *"
+    - cron: "36 19 * * *"
   workflow_dispatch:
 
 jobs:
