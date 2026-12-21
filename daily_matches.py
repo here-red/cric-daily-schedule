@@ -35,18 +35,6 @@ def is_allowed_match(series: str, match_type: str) -> bool:
     return any(k in s for k in ALLOWED_LEAGUES) or mt in MAJOR_INTL_FORMATS
 
 
-def get_header_emoji(series: str, match_type: str) -> str:
-    s = series.lower()
-    mt = match_type.lower()
-    if any(k in s for k in ("women", "wbbl", "wpl", "wcpl")):
-        return "💜"
-    if any(k in s for k in ALLOWED_LEAGUES):
-        return "🏆"
-    if mt in MAJOR_INTL_FORMATS:
-        return "🌍"
-    return "🏏"
-
-
 def main() -> None:
     cric_key = os.environ["CRIC_API_KEY"]
     tg_token = os.environ["TG_BOT_TOKEN"]
@@ -54,7 +42,7 @@ def main() -> None:
 
     now_ist = datetime.now(IST)
     today_str = now_ist.strftime("%Y-%m-%d")
-    display_date = now_ist.strftime("%A, %d %b %Y")
+    display_date = now_ist.strftime("%d %b").upper()
 
     url = f"https://api.cricapi.com/v1/cricScore?apikey={cric_key}"
     with urllib.request.urlopen(url, timeout=15) as resp:
@@ -72,7 +60,7 @@ def main() -> None:
             dt = datetime.fromisoformat(dt_utc.replace("Z", "+00:00")).astimezone(IST)
             if dt.strftime("%Y-%m-%d") != today_str:
                 continue
-            time_ist = dt.strftime("%I:%M %p IST")
+            time_ist = dt.strftime("%I:%M %p")
             sort_key = dt.timestamp()
         except ValueError:
             continue
@@ -85,41 +73,26 @@ def main() -> None:
         t1 = html.escape((m.get("t1") or "").strip())
         t2 = html.escape((m.get("t2") or "").strip())
         name = (
-            f"<b>{t1}</b> vs <b>{t2}</b>"
+            f"{t1} vs {t2}"
             if t1 and t2
-            else f"<b>{html.escape((m.get('name') or 'Match').strip())}</b>"
+            else html.escape((m.get("name") or "Match").strip())
         )
-        grouped[(get_header_emoji(series, match_type), html.escape(series))].append(
-            (sort_key, name, time_ist)
-        )
+        grouped[html.escape(series)].append((sort_key, name, time_ist))
 
-    divider = "━━━━━━━━━━━━━━━"
-    header = (
-        f"🏏 <b>TODAY'S CRICKET SCHEDULE</b>\n"
-        f"📅 <i>{display_date}</i>\n"
-        f"{divider}"
-    )
+    header = f"🏏 <b>TODAY'S CRICKET • {display_date}</b>"
 
     if not grouped:
-        msg = (
-            f"{header}\n\n"
-            f"😴 <i>No major league or international matches scheduled today.</i>\n\n"
-            f"{divider}\n"
-            f"🔔 <i>Daily updates • All times in IST</i>"
-        )
+        msg = f"{header}\n\nNo major league or international matches scheduled today."
     else:
         sections = []
-        for (emoji, series), items in grouped.items():
+        for series, items in grouped.items():
             items.sort(key=lambda x: x[0])
-            lines = [f"{emoji} <b>{series.upper()}</b>"]
-            for _, name, time_ist in items:
-                lines.append(f"▸ {name}\n   ⏰ <code>{time_ist}</code>")
-            sections.append("\n".join(lines))
-        msg = (
-            f"{header}\n\n"
-            + "\n\n".join(sections)
-            + f"\n\n{divider}\n🔔 <i>Daily updates • All times in IST</i>"
-        )
+            match_lines = [f"- <code>{time_ist}</code> {name}" for _, name, time_ist in items]
+            # Extra blank line between match to match
+            sections.append(f"<b>{series}</b>\n" + "\n\n".join(match_lines))
+
+        # Two blank lines between league to league
+        msg = f"{header}\n\n" + "\n\n\n".join(sections)
 
     tg_url = f"https://api.telegram.org/bot{tg_token}/sendMessage"
     payload = json.dumps(
