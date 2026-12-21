@@ -28,6 +28,12 @@ ALLOWED_LEAGUES = [
 
 MAJOR_INTL_FORMATS = {"test", "odi", "t20i"}
 
+# Optional exact overrides for noisy API series names
+SERIES_OVERRIDES = {
+    "big bash league": "BIG BASH LEAGUE 2026-27",
+    "bbl": "BIG BASH LEAGUE 2026-27",
+}
+
 FRAKTUR_MAP = str.maketrans(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
     "𝔄𝔅ℭ𝔇𝔈𝔉𝔊ℌℑ𝔍𝔎𝔏𝔐𝔑𝔒𝔓𝔔ℜ𝔖𝔗𝔘𝔙𝔚𝔛𝔜ℨ"
@@ -68,10 +74,13 @@ def is_allowed_match(series: str, match_type: str) -> bool:
     return any(k in s for k in ALLOWED_LEAGUES) or mt in MAJOR_INTL_FORMATS
 
 
-def format_league_card(series: str) -> str:
-    # Matches the shaded blockquote card with monospace-style league text
-    clean = " ".join(series.split())
-    return f"<blockquote><code>{html.escape(clean)}</code></blockquote>"
+def normalize_league_label(series: str) -> str:
+    clean = " ".join((series or "Other").split())
+    lower = clean.lower()
+    for key, label in SERIES_OVERRIDES.items():
+        if key in lower:
+            return label
+    return clean.upper()
 
 
 def main() -> None:
@@ -125,18 +134,23 @@ def main() -> None:
     header = f"• 🏏 {header_title} • {day_num} {mon_txt}"
 
     if not grouped:
-        msg = f"{header}\n\n<blockquote><code>No major matches today</code></blockquote>"
+        msg = f"{header}\n\n<blockquote><b>NO MAJOR MATCHES TODAY</b></blockquote>"
     else:
         blocks = []
         for series, items in grouped.items():
             items.sort(key=lambda x: x[0])
-            card = format_league_card(series)
-            match_chunks = []
-            for _, time_styled, match_line in items:
-                match_chunks.append(f"- {time_styled}   ♡\n{match_line}")
-            blocks.append(f"{card}\n" + "\n\n".join(match_chunks))
+            card_title = f"<b>{html.escape(normalize_league_label(series))}</b>"
+            match_chunks = [
+                f"- {time_styled}   ♡\n{match_line}"
+                for _, time_styled, match_line in items
+            ]
+            blocks.append(
+                f"<blockquote>{card_title}\n\n"
+                + "\n\n".join(match_chunks)
+                + "</blockquote>"
+            )
 
-        msg = f"{header}\n\n" + "\n\n\n".join(blocks)
+        msg = f"{header}\n\n" + "\n\n".join(blocks)
 
     tg_url = f"https://api.telegram.org/bot{tg_token}/sendMessage"
     payload = json.dumps(
